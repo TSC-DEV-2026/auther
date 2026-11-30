@@ -3,8 +3,9 @@ import secrets
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+from app.api.cookies import fresh_csrf_headers
 from app.core.config import settings
-from app.core.security import CSRF_COOKIE, new_secret
+from app.core.security import csrf_cookie
 
 
 def _same(left: str, right: str) -> bool:
@@ -22,17 +23,8 @@ def _needs_csrf(request: Request) -> bool:
     return not path.startswith("/api/v1/internal")
 
 
-def _cookie_header() -> bytes:
-    response = JSONResponse(content={})
-    response.set_cookie(
-        CSRF_COOKIE,
-        new_secret(),
-        httponly=False,
-        secure=settings.COOKIE_SECURE,
-        samesite=settings.COOKIE_SAMESITE,
-        path="/",
-    )
-    return response.headers["set-cookie"].encode("latin-1")
+def _csrf_prefix() -> bytes:
+    return f"{csrf_cookie()}=".encode("ascii")
 
 
 class CsrfMiddleware:
@@ -45,7 +37,7 @@ class CsrfMiddleware:
             return
         request = Request(scope)
         if _needs_csrf(request):
-            cookie = request.cookies.get(CSRF_COOKIE)
+            cookie = request.cookies.get(csrf_cookie())
             header = request.headers.get("x-csrf-token")
             if not cookie or not header or not _same(cookie, header):
                 response = JSONResponse(
@@ -56,14 +48,12 @@ class CsrfMiddleware:
                 return
 
         async def send_wrapper(message):
-            if message["type"] == "http.response.start" and CSRF_COOKIE not in request.cookies:
+            if message["type"] == "http.response.start" and csrf_cookie() not in request.cookies:
                 headers = list(message.get("headers") or [])
-                already = any(
-                    key.lower() == b"set-cookie" and value.startswith(b"csrf_token=")
-                    for key, value in headers
-                )
+                prefix = _csrf_prefix()
+                already = any(key.lower() == b"set-cookie" and value.startswith(prefix) for key, value in headers)
                 if not already:
-                    headers.append((b"set-cookie", _cookie_header()))
+                    headers.extend(fresh_csrf_headers())
                     message["headers"] = headers
             await send(message)
 

@@ -1,40 +1,76 @@
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
 
 from app.core.config import settings
-from app.core.security import ACCESS_COOKIE, CSRF_COOKIE, REFRESH_COOKIE
+from app.core.security import access_cookie, csrf_cookie, new_secret, refresh_cookie
 from app.services.auth_service import SessionTokens
+
+_LEGACY = (
+    ("access_token", "/"),
+    ("refresh_token", "/api/v1/auth"),
+    ("csrf_token", "/"),
+)
+
+
+def _access_age() -> int:
+    return settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
+
+
+def _refresh_age() -> int:
+    return settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60
+
+
+def drop_legacy_cookies(response: Response) -> None:
+    secure = settings.COOKIE_SECURE
+    for name, path in _LEGACY:
+        response.delete_cookie(name, path=path, secure=secure, samesite="lax")
+
+
+def set_csrf_cookie(response: Response, value: str) -> None:
+    response.set_cookie(
+        csrf_cookie(),
+        value,
+        httponly=False,
+        secure=settings.COOKIE_SECURE,
+        samesite=settings.COOKIE_SAMESITE,
+        path="/",
+        max_age=_refresh_age(),
+    )
 
 
 def set_auth_cookies(response: Response, session: SessionTokens) -> None:
     secure = settings.COOKIE_SECURE
-    samesite = settings.COOKIE_SAMESITE
     response.set_cookie(
-        ACCESS_COOKIE,
+        access_cookie(),
         session.access_token,
         httponly=True,
         secure=secure,
-        samesite=samesite,
+        samesite="lax",
         path="/",
+        max_age=_access_age(),
     )
     response.set_cookie(
-        REFRESH_COOKIE,
+        refresh_cookie(),
         session.refresh_token,
         httponly=True,
         secure=secure,
-        samesite=samesite,
+        samesite="strict",
         path="/api/v1/auth",
+        max_age=_refresh_age(),
     )
-    response.set_cookie(
-        CSRF_COOKIE,
-        session.csrf_token,
-        httponly=False,
-        secure=secure,
-        samesite=samesite,
-        path="/",
-    )
+    set_csrf_cookie(response, session.csrf_token)
+    drop_legacy_cookies(response)
 
 
 def clear_auth_cookies(response: Response) -> None:
-    response.delete_cookie(ACCESS_COOKIE, path="/")
-    response.delete_cookie(REFRESH_COOKIE, path="/api/v1/auth")
-    response.delete_cookie(CSRF_COOKIE, path="/")
+    secure = settings.COOKIE_SECURE
+    response.delete_cookie(access_cookie(), path="/", secure=secure, samesite="lax")
+    response.delete_cookie(refresh_cookie(), path="/api/v1/auth", secure=secure, samesite="strict")
+    response.delete_cookie(csrf_cookie(), path="/", secure=secure, samesite=settings.COOKIE_SAMESITE)
+    drop_legacy_cookies(response)
+
+
+def fresh_csrf_headers() -> list[tuple[bytes, bytes]]:
+    response = JSONResponse(content={})
+    set_csrf_cookie(response, new_secret())
+    drop_legacy_cookies(response)
+    return [(key, value) for key, value in response.raw_headers if key.lower() == b"set-cookie"]

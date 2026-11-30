@@ -1,6 +1,6 @@
 import logging
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 from jose import JWTError
 
@@ -8,6 +8,7 @@ from app.core.cpf import normalize_cpf, normalize_email
 from app.core.exceptions import AppError
 from app.core.redirects import resolve_redirect
 from app.core.security import (
+    REUSE_GRACE_SECONDS,
     SET_PASSWORD_MINUTES,
     VERIFY_EMAIL_HOURS,
     create_access_token,
@@ -27,6 +28,12 @@ from app.repositories.refresh_token_repository import RefreshTokenRepository
 from app.services.email_service import EmailService
 
 logger = logging.getLogger("auther.auth")
+
+
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
 
 
 @dataclass
@@ -82,9 +89,10 @@ class AuthService:
         except (JWTError, KeyError, TypeError, ValueError):
             raise AppError(401, "Não autenticado") from None
         row = self.refreshes.get_by_hash(hash_secret(raw_refresh))
+        if row is not None and row.revoked:
+            self._reject_reused(row)
         if (
             row is None
-            or row.revoked
             or row.expires_at <= utcnow()
             or row.person_id != person_id
             or row.auth_version != token_auth_version
@@ -186,6 +194,16 @@ class AuthService:
             csrf_token=new_secret(),
             person=person,
         )
+
+    def _reject_reused(self, row) -> None:
+        revoked_at = getattr(row, "revoked_at", None)
+        if revoked_at is not None and utcnow() - _as_utc(revoked_at) < timedelta(seconds=REUSE_GRACE_SECONDS):
+            raise AppError(401, "Não autenticado")
+        self.refreshes.revoke_all(row.person_id)
+        commit = getattr(self.refreshes, "commit", None)
+        if callable(commit):
+            commit()
+        raise AppError(401, "Não autenticado")
 
     def _cut_sessions(self, person: Person) -> None:
         person.auth_version += 1

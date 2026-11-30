@@ -9,7 +9,7 @@ from app.api.responses import json_data
 from app.core.config import settings
 from app.core.exceptions import AppError
 from app.core.limiter import limiter
-from app.core.security import REFRESH_COOKIE
+from app.core.security import refresh_cookie
 from app.schemas.auth import ChangePasswordIn, ForgotIn, LoginIn, ResendIn, ResetIn
 from app.schemas.common import Envelope, MessageOut
 from app.schemas.person import PersonOut
@@ -38,11 +38,11 @@ def login(request: Request, body: LoginIn, service: AuthService = Depends(get_au
     "/refresh",
     response_model=Envelope[PersonOut],
     summary="Renovar sessão",
-    description="Rotaciona o refresh JWT. O access anterior vale até expirar. A resposta não traz JWT.",
+    description="Rotaciona o refresh JWT. A resposta não traz JWT.",
 )
 @limiter.limit("10/minute")
 def refresh_session(request: Request, service: AuthService = Depends(get_auth_service)):
-    raw = request.cookies.get(REFRESH_COOKIE)
+    raw = request.cookies.get(refresh_cookie())
     if not raw:
         raise AppError(401, "Não autenticado")
     session = service.refresh(raw)
@@ -55,7 +55,7 @@ def refresh_session(request: Request, service: AuthService = Depends(get_auth_se
     "/logout",
     response_model=Envelope[None],
     summary="Encerrar sessão",
-    description="Sobe auth_version, revoga os refresh deste autenticador e apaga os cookies. O access já emitido vale até o exp.",
+    description="Sobe auth_version, revoga os refresh deste autenticador e apaga os cookies. O access antigo deixa de valer na próxima request.",
 )
 def logout(
     request: Request,
