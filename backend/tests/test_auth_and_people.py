@@ -1,4 +1,5 @@
 import json
+from datetime import timedelta
 
 import pytest
 from jose import JWTError
@@ -6,7 +7,7 @@ from jose import JWTError
 from app.api.routes.internal import lookup_people
 from app.core.exceptions import AppError
 from app.schemas.auth import InternalLookupIn, InternalLookupOut
-from app.core.security import decode_access_token, decode_refresh_token, hash_password, verify_password
+from app.core.security import decode_access_token, decode_refresh_token, hash_password, hash_secret, utcnow, verify_password
 from app.models.person import Person
 from app.schemas.auth import InternalPersonIn
 from app.schemas.person import PersonCreate, PersonUpdate
@@ -123,6 +124,33 @@ def test_access_nao_serve_de_refresh():
     with pytest.raises(AppError) as caught:
         auth.refresh(session.access_token)
     assert caught.value.status_code == 401
+
+
+def test_refresh_reusado_na_folga_nao_derruba_a_sessao_nova():
+    people, refreshes, _, _, auth, _ = services()
+    admin = people.save(make_person(email="luiz@x.com", is_platform_admin=True))
+    first = auth.issue_session(admin)
+    auth.issue_session(admin)
+    auth.refresh(first.refresh_token)
+    vivos = [row for row in refreshes.rows if not row.revoked]
+    with pytest.raises(AppError) as caught:
+        auth.refresh(first.refresh_token)
+    assert caught.value.status_code == 401
+    assert [row for row in refreshes.rows if not row.revoked] == vivos
+
+
+def test_refresh_reusado_fora_da_folga_revoga_a_familia():
+    people, refreshes, _, _, auth, _ = services()
+    admin = people.save(make_person(email="luiz@x.com", is_platform_admin=True))
+    first = auth.issue_session(admin)
+    auth.issue_session(admin)
+    auth.refresh(first.refresh_token)
+    stolen = next(row for row in refreshes.rows if row.token_hash == hash_secret(first.refresh_token))
+    stolen.revoked_at = utcnow() - timedelta(seconds=60)
+    with pytest.raises(AppError) as caught:
+        auth.refresh(first.refresh_token)
+    assert caught.value.status_code == 401
+    assert all(row.revoked for row in refreshes.rows)
 
 
 def test_refresh_recusa_auth_version_antiga():

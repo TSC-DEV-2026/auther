@@ -11,6 +11,10 @@ type RequestConfig = InternalAxiosRequestConfig & {
   _retried?: boolean
 }
 
+function csrfCookieName(): string {
+  return window.location.protocol === "https:" ? "__Host-q9c" : "q9c"
+}
+
 function readCookie(name: string): string | null {
   const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`))
   return match ? decodeURIComponent(match[1]) : null
@@ -25,7 +29,7 @@ api.interceptors.request.use((config: RequestConfig) => {
   config.headers.set("X-Client", "web")
   const method = (config.method || "get").toLowerCase()
   if (method === "post" || method === "put" || method === "delete") {
-    const csrf = readCookie("csrf_token")
+    const csrf = readCookie(csrfCookieName())
     if (csrf) {
       config.headers.set("X-CSRF-Token", csrf)
     }
@@ -89,7 +93,7 @@ api.interceptors.response.use(
 )
 
 export async function ensureCsrf(): Promise<void> {
-  if (readCookie("csrf_token")) {
+  if (readCookie(csrfCookieName())) {
     return
   }
   try {

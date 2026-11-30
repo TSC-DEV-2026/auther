@@ -63,6 +63,7 @@ class MemoryRefresh:
             token_hash=token_hash,
             expires_at=expires_at,
             revoked=False,
+            revoked_at=None,
             auth_version=auth_version,
         )
         self.rows.append(row)
@@ -73,11 +74,15 @@ class MemoryRefresh:
 
     def revoke(self, row) -> None:
         row.revoked = True
+        if row.revoked_at is None:
+            row.revoked_at = utcnow()
 
     def revoke_all(self, person_id: int) -> None:
+        now = utcnow()
         for row in self.rows:
-            if row.person_id == person_id:
+            if row.person_id == person_id and not row.revoked:
                 row.revoked = True
+                row.revoked_at = now
 
 
 class MemoryTokens:

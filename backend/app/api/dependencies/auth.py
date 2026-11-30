@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.api.dependencies.database import get_db
 from app.core.config import settings
 from app.core.exceptions import AppError
-from app.core.security import ACCESS_COOKIE, decode_access_token
+from app.core.security import access_cookie, decode_access_token
 from app.models.person import Person
 from app.repositories.person_repository import PersonRepository
 
@@ -24,15 +24,19 @@ def get_current_admin(request: Request, db: Session = Depends(get_db)) -> Person
 
 
 def read_person(request: Request, db: Session) -> Person | None:
-    token = request.cookies.get(ACCESS_COOKIE)
+    token = request.cookies.get(access_cookie())
     if not token:
         return None
     try:
         payload = decode_access_token(token)
         person_id = int(payload["sub"])
+        token_version = int(payload["auth_version"])
     except (JWTError, KeyError, TypeError, ValueError):
         return None
-    return PersonRepository(db).get_by_id(person_id)
+    person = PersonRepository(db).get_by_id(person_id)
+    if person is None or person.auth_version != token_version:
+        return None
+    return person
 
 
 def require_api_key(x_api_key: str | None = Header(default=None, alias="X-Api-Key")) -> None:
