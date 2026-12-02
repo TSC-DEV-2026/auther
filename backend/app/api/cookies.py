@@ -71,6 +71,15 @@ def clear_auth_cookies(response: Response) -> None:
 
 def fresh_csrf_headers() -> list[tuple[bytes, bytes]]:
     response = JSONResponse(content={})
-    set_csrf_cookie(response, new_secret())
+    value = new_secret()
+    set_csrf_cookie(response, value)
     drop_legacy_cookies(response)
-    return [(key, value) for key, value in response.raw_headers if key.lower() == b"set-cookie"]
+    headers = [(key, value) for key, value in response.raw_headers if key.lower() == b"set-cookie"]
+    headers.append((b"x-csrf-token-new", value.encode("latin-1")))
+    return headers
+
+
+def no_store(response: Response) -> Response:
+    response.headers["Cache-Control"] = "no-store"
+    return response
+

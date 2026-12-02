@@ -9,6 +9,7 @@ type RequestConfig = InternalAxiosRequestConfig & {
   skipAuthRefresh?: boolean
   skipLoader?: boolean
   _retried?: boolean
+  _releaseCsrf?: () => void
 }
 
 function csrfCookieName(): string {
@@ -20,16 +21,40 @@ function readCookie(name: string): string | null {
   return match ? decodeURIComponent(match[1]) : null
 }
 
+let latestCsrf: string | null = null
+let csrfGate: Promise<void> = Promise.resolve()
+
+function rememberCsrf(value: string | null | undefined) {
+  if (typeof value === "string" && value) {
+    latestCsrf = value
+  }
+}
+
+function currentCsrf(): string | null {
+  return latestCsrf || readCookie(csrfCookieName())
+}
+
+function isMutation(method: string): boolean {
+  return method === "post" || method === "put" || method === "delete" || method === "patch"
+}
+
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "/api/v1",
   withCredentials: true,
 })
 
-api.interceptors.request.use((config: RequestConfig) => {
+api.interceptors.request.use(async (config: RequestConfig) => {
   config.headers.set("X-Client", "web")
   const method = (config.method || "get").toLowerCase()
-  if (method === "post" || method === "put" || method === "delete") {
-    const csrf = readCookie(csrfCookieName())
+  if (isMutation(method)) {
+    const previous = csrfGate
+    let release = () => undefined
+    csrfGate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    config._releaseCsrf = release
+    await previous
+    const csrf = currentCsrf()
     if (csrf) {
       config.headers.set("X-CSRF-Token", csrf)
     }
@@ -49,6 +74,8 @@ function isPublicPath(path: string): boolean {
 api.interceptors.response.use(
   (response) => {
     const config = response.config as RequestConfig
+    rememberCsrf(response.headers["x-csrf-token-new"])
+    config._releaseCsrf?.()
     if (!config.skipLoader) {
       useLoaderStore.getState().stop()
     }
@@ -56,6 +83,7 @@ api.interceptors.response.use(
   },
   async (error: AxiosError) => {
     const config = error.config as RequestConfig | undefined
+    config?._releaseCsrf?.()
     if (config && !config.skipLoader) {
       useLoaderStore.getState().stop()
     }
@@ -74,7 +102,9 @@ api.interceptors.response.use(
         if (!refreshPromise) {
           refreshPromise = api
             .post("/auth/refresh", null, { skipAuthRefresh: true, skipLoader: true })
-            .then(() => undefined)
+            .then((response) => {
+              rememberCsrf(response.headers["x-csrf-token-new"])
+            })
             .finally(() => {
               refreshPromise = null
             })
@@ -93,11 +123,12 @@ api.interceptors.response.use(
 )
 
 export async function ensureCsrf(): Promise<void> {
-  if (readCookie(csrfCookieName())) {
+  if (currentCsrf()) {
     return
   }
   try {
-    await api.get("/auth/me", { skipAuthRefresh: true, skipLoader: true })
+    const response = await api.get("/auth/me", { skipAuthRefresh: true, skipLoader: true })
+    rememberCsrf(response.headers["x-csrf-token-new"])
   } catch {
     // O GET grava o cookie de CSRF mesmo quando a sessão não existe.
   }
