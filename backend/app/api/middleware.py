@@ -4,6 +4,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from app.api.cookies import fresh_csrf_headers
+from app.core.auth_events import log_csrf_rejected
 from app.core.config import settings
 from app.core.security import csrf_cookie
 
@@ -36,10 +37,12 @@ class CsrfMiddleware:
             await self.app(scope, receive, send)
             return
         request = Request(scope)
-        if _needs_csrf(request):
+        needs = _needs_csrf(request)
+        if needs:
             cookie = request.cookies.get(csrf_cookie())
             header = request.headers.get("x-csrf-token")
             if not cookie or not header or not _same(cookie, header):
+                log_csrf_rejected(path=request.url.path)
                 response = JSONResponse(
                     status_code=403,
                     content={"data": None, "error": {"message": "CSRF inválido"}},
@@ -47,14 +50,21 @@ class CsrfMiddleware:
                 await response(scope, receive, send)
                 return
 
+        status_holder = {"code": 200}
+
         async def send_wrapper(message):
-            if message["type"] == "http.response.start" and csrf_cookie() not in request.cookies:
+            if message["type"] == "http.response.start":
+                status_holder["code"] = message.get("status", 200)
                 headers = list(message.get("headers") or [])
-                prefix = _csrf_prefix()
-                already = any(key.lower() == b"set-cookie" and value.startswith(prefix) for key, value in headers)
-                if not already:
-                    headers.extend(fresh_csrf_headers())
-                    message["headers"] = headers
+                if csrf_cookie() not in request.cookies:
+                    prefix = _csrf_prefix()
+                    already = any(key.lower() == b"set-cookie" and value.startswith(prefix) for key, value in headers)
+                    if not already:
+                        headers.extend(fresh_csrf_headers())
+                elif needs and 200 <= status_holder["code"] < 400:
+                    rotated = fresh_csrf_headers()
+                    headers.extend(rotated)
+                message["headers"] = headers
             await send(message)
 
         await self.app(scope, receive, send_wrapper)

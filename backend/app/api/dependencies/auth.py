@@ -1,15 +1,16 @@
 import secrets
 
 from fastapi import Depends, Header, Request
-from jose import JWTError
 from sqlalchemy.orm import Session
 
 from app.api.dependencies.database import get_db
+from app.core.auth_events import log_sid_rejected
 from app.core.config import settings
 from app.core.exceptions import AppError
-from app.core.security import access_cookie, decode_access_token
+from app.core.security import JWTError, access_cookie, decode_access_token
 from app.models.person import Person
 from app.repositories.person_repository import PersonRepository
+from app.repositories.session_repository import SessionRepository
 
 
 def get_current_admin(request: Request, db: Session = Depends(get_db)) -> Person:
@@ -31,11 +32,17 @@ def read_person(request: Request, db: Session) -> Person | None:
         payload = decode_access_token(token)
         person_id = int(payload["sub"])
         token_version = int(payload["auth_version"])
+        sid = str(payload.get("sid") or "")
     except (JWTError, KeyError, TypeError, ValueError):
         return None
     person = PersonRepository(db).get_by_id(person_id)
     if person is None or person.auth_version != token_version:
         return None
+    if sid:
+        if not SessionRepository(db).is_active(sid):
+            log_sid_rejected(person_id=person_id, sid=sid)
+            return None
+        request.state.sid = sid
     return person
 
 

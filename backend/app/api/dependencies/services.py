@@ -5,6 +5,7 @@ from app.api.dependencies.database import get_db
 from app.repositories.email_token_repository import EmailTokenRepository
 from app.repositories.person_repository import PersonRepository
 from app.repositories.refresh_token_repository import RefreshTokenRepository
+from app.repositories.session_repository import SessionRepository
 from app.services.auth_service import AuthService
 from app.services.email_service import EmailService
 from app.services.person_service import PersonService
@@ -16,6 +17,7 @@ def get_auth_service(db: Session = Depends(get_db)) -> AuthService:
         RefreshTokenRepository(db),
         EmailTokenRepository(db),
         EmailService(),
+        SessionRepository(db),
     )
 
 

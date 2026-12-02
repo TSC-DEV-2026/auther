@@ -2,18 +2,27 @@ import json
 from datetime import timedelta
 
 import pytest
-from jose import JWTError
+from jwt.exceptions import InvalidTokenError as JWTError
 
 from app.api.routes.internal import lookup_people
 from app.core.exceptions import AppError
 from app.schemas.auth import InternalLookupIn, InternalLookupOut
-from app.core.security import decode_access_token, decode_refresh_token, hash_password, hash_secret, utcnow, verify_password
+from app.core.security import (
+    EDDSA,
+    decode_access_token,
+    decode_refresh_token,
+    hash_password,
+    hash_secret,
+    utcnow,
+    verify_password,
+)
 from app.models.person import Person
 from app.schemas.auth import InternalPersonIn
 from app.schemas.person import PersonCreate, PersonUpdate
 from app.services.auth_service import AuthService
 from app.services.person_service import PersonService
-from tests.fakes import MemoryEmail, MemoryPeople, MemoryRefresh, MemoryTokens
+from tests.fakes import MemoryEmail, MemoryPeople, MemoryRefresh, MemorySessions, MemoryTokens
+import jwt
 
 
 def make_person(**overrides) -> Person:
@@ -36,7 +45,8 @@ def services():
     refreshes = MemoryRefresh()
     tokens = MemoryTokens()
     email = MemoryEmail()
-    auth = AuthService(people, refreshes, tokens, email)
+    sessions = MemorySessions()
+    auth = AuthService(people, refreshes, tokens, email, sessions)
     person_service = PersonService(people, tokens, refreshes, email)
     return people, refreshes, tokens, email, auth, person_service
 
@@ -104,15 +114,30 @@ def test_login_so_admin_da_plataforma():
     assert len(refreshes.rows) == 1
 
 
-def test_troca_de_senha_e_logout_sobem_auth_version():
+def test_troca_de_senha_e_logout_all_sobem_auth_version():
     people, refreshes, _, _, auth, _ = services()
     admin = people.save(make_person(email="luiz@x.com", is_platform_admin=True))
     auth.issue_session(admin)
     auth.change_password(admin, "senha-certa", "senha-nova1")
     assert admin.auth_version == 2
     assert refreshes.rows[0].revoked is True
-    auth.logout(admin)
+    second = auth.issue_session(admin)
+    auth.logout(admin, sid=second.sid)
+    assert admin.auth_version == 2
+    assert any(row.session_id == second.sid and row.revoked for row in refreshes.rows)
+    auth.logout_all(admin)
     assert admin.auth_version == 3
+
+
+def test_jwt_emite_eddsa_com_sid():
+    people, _, _, _, auth, _ = services()
+    admin = people.save(make_person(email="luiz@x.com", is_platform_admin=True))
+    session = auth.login("luiz@x.com", "senha-certa")
+    header = jwt.get_unverified_header(session.access_token)
+    assert header["alg"] == EDDSA
+    payload = decode_access_token(session.access_token)
+    assert payload["sid"] == session.sid
+    assert decode_refresh_token(session.refresh_token)["sid"] == session.sid
 
 
 def test_access_nao_serve_de_refresh():

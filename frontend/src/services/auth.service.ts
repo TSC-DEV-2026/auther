@@ -25,6 +25,10 @@ export function logout(): Promise<null> {
   return ensureCsrf().then(() => request(() => api.post<ApiResponse<null>>("/auth/logout")))
 }
 
+export function logoutAll(): Promise<null> {
+  return ensureCsrf().then(() => request(() => api.post<ApiResponse<null>>("/auth/logout-all")))
+}
+
 export function forgotPassword(email: string): Promise<{ message: string }> {
   return ensureCsrf().then(() =>
     request(() => api.post<ApiResponse<{ message: string }>>("/auth/forgot-password", { email })),
