@@ -48,9 +48,11 @@ api.interceptors.request.use(async (config: RequestConfig) => {
   const method = (config.method || "get").toLowerCase()
   if (isMutation(method)) {
     const previous = csrfGate
-    let release = () => undefined
+    let release: () => void = () => {}
     csrfGate = new Promise<void>((resolve) => {
-      release = resolve
+      release = () => {
+        resolve()
+      }
     })
     config._releaseCsrf = release
     await previous
