@@ -29,6 +29,8 @@ def configure_logging() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     configure_logging()
+    if settings.is_production and settings.JWT_ACCEPT_HS256:
+        logger.warning("JWT_ACCEPT_HS256=true em produção; desligar após a janela de migração EdDSA")
     db = SessionLocal()
     try:
         seed_platform_admin(db)
