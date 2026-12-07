@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { createPerson } from "@/services/people.service"
+import { toastError, toastSuccess } from "@/store/toast.store"
 import { onlyDigits } from "@/utils/cpf"
 
 export function PersonCreatePage() {
@@ -12,25 +13,24 @@ export function PersonCreatePage() {
   const [fullName, setFullName] = useState("")
   const [cpf, setCpf] = useState("")
   const [email, setEmail] = useState("")
-  const [error, setError] = useState("")
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
     const digits = onlyDigits(cpf)
     if (digits.length !== 11) {
-      setError("Informe o CPF com 11 dígitos.")
+      toastError("Informe o CPF com 11 dígitos.")
       return
     }
-    setError("")
     try {
       const person = await createPerson({
         cpf: digits,
         email: email.trim(),
         full_name: fullName.trim(),
       })
+      toastSuccess("Convite enviado por e-mail.")
       navigate(`/people/${person.id}`)
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Não foi possível convidar.")
+    } catch {
+      // o interceptor já mostra o aviso
     }
   }
 
@@ -52,7 +52,6 @@ export function PersonCreatePage() {
         <Label htmlFor="email">E-mail</Label>
         <Input id="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
       </div>
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
       <Button type="submit">Enviar convite</Button>
     </form>
   )

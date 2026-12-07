@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { listPeople } from "@/services/people.service"
+import { toastError } from "@/store/toast.store"
 import type { Person } from "@/types/person"
 import { formatCpf, onlyDigits } from "@/utils/cpf"
 
@@ -14,18 +15,16 @@ export function PeoplePage() {
   const [page, setPage] = useState(1)
   const [total, setTotal] = useState(0)
   const [items, setItems] = useState<Person[]>([])
-  const [error, setError] = useState("")
   const limit = 10
 
   async function load(nextPage: number, filters: { cpf: string; email: string }) {
     const digits = onlyDigits(filters.cpf)
     if (digits && digits.length !== 11) {
-      setError("Informe o CPF com 11 dígitos.")
+      toastError("Informe o CPF com 11 dígitos.")
       setItems([])
       setTotal(0)
       return
     }
-    setError("")
     const result = await listPeople({
       page: nextPage,
       limit,
@@ -39,20 +38,20 @@ export function PeoplePage() {
 
   useEffect(() => {
     load(1, { cpf: "", email: "" }).catch((caught: unknown) => {
-      setError(caught instanceof Error ? caught.message : "Não foi possível listar.")
+      toastError(caught instanceof Error ? caught.message : "Não foi possível listar.")
     })
   }, [])
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
     load(1, { cpf, email }).catch((caught: unknown) => {
-      setError(caught instanceof Error ? caught.message : "Não foi possível buscar.")
+      toastError(caught instanceof Error ? caught.message : "Não foi possível buscar.")
     })
   }
 
   function goTo(nextPage: number) {
     load(nextPage, { cpf, email }).catch((caught: unknown) => {
-      setError(caught instanceof Error ? caught.message : "Não foi possível listar.")
+      toastError(caught instanceof Error ? caught.message : "Não foi possível listar.")
     })
   }
 
@@ -79,8 +78,7 @@ export function PeoplePage() {
           <Button type="submit">Buscar</Button>
         </div>
       </form>
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      {items.length === 0 && !error ? (
+      {items.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nenhuma pessoa encontrada.</p>
       ) : null}
       {items.length > 0 ? (

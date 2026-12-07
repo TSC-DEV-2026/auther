@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { getPerson, updatePerson } from "@/services/people.service"
+import { toastError, toastSuccess } from "@/store/toast.store"
 import type { Person } from "@/types/person"
 import { onlyDigits } from "@/utils/cpf"
 
@@ -15,12 +16,10 @@ export function PersonDetailPage() {
   const [fullName, setFullName] = useState("")
   const [cpf, setCpf] = useState("")
   const [email, setEmail] = useState("")
-  const [message, setMessage] = useState("")
-  const [error, setError] = useState("")
 
   useEffect(() => {
     if (!Number.isInteger(personId)) {
-      setError("Pessoa inválida.")
+      toastError("Pessoa inválida.")
       return
     }
     getPerson(personId)
@@ -31,7 +30,7 @@ export function PersonDetailPage() {
         setEmail(found.email)
       })
       .catch((caught: unknown) => {
-        setError(caught instanceof Error ? caught.message : "Não foi possível abrir o cadastro.")
+          toastError(caught instanceof Error ? caught.message : "Não foi possível abrir o cadastro.")
       })
   }, [personId])
 
@@ -39,11 +38,9 @@ export function PersonDetailPage() {
     event.preventDefault()
     const digits = onlyDigits(cpf)
     if (digits.length !== 11) {
-      setError("Informe o CPF com 11 dígitos.")
+      toastError("Informe o CPF com 11 dígitos.")
       return
     }
-    setError("")
-    setMessage("")
     try {
       const updated = await updatePerson(personId, {
         cpf: digits,
@@ -51,9 +48,9 @@ export function PersonDetailPage() {
         full_name: fullName.trim(),
       })
       setPerson(updated)
-      setMessage("Cadastro atualizado.")
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Não foi possível salvar.")
+      toastSuccess("Cadastro atualizado.")
+    } catch {
+      // o interceptor já mostra o aviso
     }
   }
 
@@ -61,18 +58,16 @@ export function PersonDetailPage() {
     if (!person) {
       return
     }
-    setError("")
-    setMessage("")
     try {
       const updated = await updatePerson(personId, { is_active: !person.is_active })
       setPerson(updated)
-      setMessage(updated.is_active ? "Pessoa ativada." : "Pessoa desativada.")
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Não foi possível alterar a situação.")
+      toastSuccess(updated.is_active ? "Pessoa ativada." : "Pessoa desativada.")
+    } catch {
+      // o interceptor já mostra o aviso
     }
   }
 
-  if (!person && !error) {
+  if (!person) {
     return null
   }
 
@@ -98,8 +93,6 @@ export function PersonDetailPage() {
           {person.is_platform_admin ? " · admin da plataforma" : ""}
         </p>
       ) : null}
-      {message ? <p className="text-sm">{message}</p> : null}
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
       <div className="flex gap-2">
         <Button type="submit">Salvar</Button>
         {person ? (

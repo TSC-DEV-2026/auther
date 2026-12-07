@@ -2,6 +2,8 @@ import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios"
 
 import { useAuthStore } from "@/store/auth.store"
 import { useLoaderStore } from "@/store/loader.store"
+import { toastError, toastWarning } from "@/store/toast.store"
+import { apiErrorMessage } from "@/utils/api-error"
 
 const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/verify-email"]
 
@@ -69,6 +71,19 @@ api.interceptors.request.use(async (config: RequestConfig) => {
 
 let refreshPromise: Promise<void> | null = null
 
+function reportActionError(error: AxiosError) {
+  const config = error.config as RequestConfig | undefined
+  if (!config || config.skipLoader) return
+  const method = (config.method || "get").toLowerCase()
+  const url = config.url || ""
+  if (url.includes("/auth/refresh") || !isMutation(method)) return
+  if (error.response?.status === 401 && !url.includes("/auth/login")) {
+    toastWarning("Sua sessão expirou. Entre novamente.")
+    return
+  }
+  toastError(apiErrorMessage(error))
+}
+
 function isPublicPath(path: string): boolean {
   return PUBLIC_PATHS.some((item) => path === item || path.startsWith(`${item}/`))
 }
@@ -120,6 +135,7 @@ api.interceptors.response.use(
         }
       }
     }
+    reportActionError(error)
     return Promise.reject(error)
   },
 )
