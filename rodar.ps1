@@ -150,8 +150,8 @@ if ($choice -ne "1" -and $choice -ne "2") {
     exit 1
 }
 
-if (Test-Listening 8001) {
-    Write-Host "A porta 8001 já está em uso. Feche o backend que estiver rodando e tente de novo."
+if (Test-Listening 8000) {
+    Write-Host "A porta 8000 já está em uso. Feche o backend que estiver rodando e tente de novo."
     exit 1
 }
 if (Test-Listening 5173) {
@@ -356,7 +356,7 @@ function Start-Dev($file, $arguments, $directory, [switch] $NewWindow, $WindowTi
 }
 
 function Start-Backend {
-    Start-Dev $python @("-m", "uvicorn", "main:app", "--reload", "--port", "8001") (Join-Path $root "backend") -NewWindow -WindowTitle "Auther - backend"
+    Start-Dev $python @("-m", "uvicorn", "main:app", "--reload", "--port", "8000") (Join-Path $root "backend") -NewWindow -WindowTitle "Auther - backend"
 }
 
 $backend = $null
@@ -365,7 +365,7 @@ try {
     $backend = Start-Backend
     $frontend = Start-Dev "$env:ComSpec" @("/c", "npm run dev") (Join-Path $root "frontend")
     Write-Host ""
-    Write-Host "Backend: http://127.0.0.1:8001"
+    Write-Host "Backend: http://127.0.0.1:8000"
     Write-Host "Site:    http://localhost:5173"
     Write-Host ""
     Write-Host "O backend fica em outra janela, e o log dele aparece lá."
