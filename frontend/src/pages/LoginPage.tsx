@@ -12,18 +12,16 @@ export function LoginPage() {
   const navigate = useNavigate()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
-  const [message, setMessage] = useState("")
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
-    setMessage("")
     try {
       const user = await login(email.trim(), password)
       useAuthStore.getState().setUser(user)
       useAuthStore.getState().setReady(true)
       navigate("/people")
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Não foi possível entrar.")
+    } catch {
+      // o interceptor já mostra o aviso
     }
   }
 
@@ -38,7 +36,6 @@ export function LoginPage() {
           <Label htmlFor="password">Senha</Label>
           <Input id="password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />
         </div>
-        {message ? <p className="text-sm text-destructive">{message}</p> : null}
         <Button type="submit" className="w-full">Entrar</Button>
         <Link to="/forgot-password" className="block text-center text-sm text-muted-foreground">
           Esqueci a senha

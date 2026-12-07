@@ -14,6 +14,9 @@
   --border: 214 20% 88%;
   --destructive: 0 72% 46%;
   --destructive-foreground: 0 0% 100%;
+  --success: 142 72% 29%;
+  --warn: 32 95% 33%;
+  --danger: 0 72% 41%;
 }
 
 body {

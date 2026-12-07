@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate, RouterProvider } from "react-router-dom"
 import { GlobalLoader } from "@/components/GlobalLoader"
 import { AppShell } from "@/components/layouts/AppShell"
 import { PrivateRoute } from "@/components/PrivateRoute"
+import { Toaster } from "@/components/ui/toaster"
 import { ChangePasswordPage } from "@/pages/ChangePasswordPage"
 import { ForgotPasswordPage } from "@/pages/ForgotPasswordPage"
 import { LoginPage } from "@/pages/LoginPage"
@@ -39,6 +40,7 @@ export function App() {
     <>
       <GlobalLoader />
       <RouterProvider router={router} />
+      <Toaster />
     </>
   )
 }
