@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     CORS_ORIGINS: str = "http://localhost:5173"
     PUBLIC_APP_URL: str = "http://localhost:5173"
-    REDIRECT_ALLOWLIST: str = "http://localhost:5173"
+    REDIRECT_ALLOWLIST: str = "http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,http://localhost:5177"
     COOKIE_SECURE: bool = False
     COOKIE_SAMESITE: str = "lax"
     AUTHENTICATOR_API_KEY: str

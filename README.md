@@ -19,7 +19,7 @@ python -m venv .venv
 pip install -r requirements.txt
 copy .env.example .env
 alembic upgrade head
-uvicorn main:app --reload --port 8001
+uvicorn main:app --reload --port 8000
 ```
 
 O `.env` precisa de `SEED_ADMIN_CPF`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` e `SEED_ADMIN_FULL_NAME` para criar o admin na primeira subida. SMTP precisa estar preenchido para convite, verificação e esqueci a senha.
